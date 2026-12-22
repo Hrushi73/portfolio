@@ -129,6 +129,7 @@ function siteMeta(): Plugin {
 }
 
 export default defineConfig({
+  base: "/portfolio/",
   plugins: [
     react(),
     localAsk(),

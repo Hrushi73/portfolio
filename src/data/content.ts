@@ -8,7 +8,7 @@
 /** Site-wide settings: SEO, social cards, resume, footer. */
 export const site = {
   /** public URL with trailing slash; update when deploying to a custom domain */
-  url: "https://example.com/",
+  url: "https://hrushi73.github.io/portfolio/",
   /** browser tab and social card title */
   title: "Hrushikesh Malshikare · Cloud Native Full Stack Developer",
   /** meta description and social card text */
@@ -18,7 +18,7 @@ export const site = {
   lang: "en",
   locale: "en_IN",
   /** the uploaded resume PDF and the file name visitors download it as */
-  resume: "/assets/aistudio/Hrushikesh_Malshikare_Resume_V10_1a2fc0fb.pdf",
+  resume: "assets/aistudio/Hrushikesh_Malshikare_Resume_V10_1a2fc0fb.pdf",
   resumeName: "Hrushikesh_Malshikare_Resume.pdf",
   /** social card image in public/ (1200x630) and its alt text */
   ogImage: "/og.png",
