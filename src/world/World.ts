@@ -40,17 +40,80 @@ type Body = {
 const CAT_COLORS: Record<string, string> = Object.fromEntries(categories.map((c) => [c.name, c.color]));
 export const categoryColor = (c: string) => CAT_COLORS[c] ?? "#ffffff";
 
-/** colours of the scene's bodies (the disk and sky live in shaders.ts) */
-const PALETTE = {
-  about: "#d9d2c6",
-  experience: ["#ffc26a", "#e9e1d4", "#bcd2f0", "#ee9466"],
-  flagship: ["#ffe9c2", "#ffc35c", "#ff8a3a", "#b9d2ff", "#9fe3cf", "#fff3dc"],
-  pulsar: "#cfe0ff",
-  pulsarAward: "#ffc35a",
-  toolkit: ["#fff0d0", "#ffc062", "#ee9466", "#cfe0ff"],
-  orbit: "#ffe2b0",
-  graph: "#ffd79a",
+export type HoleTheme = "cobalt" | "glacier" | "ember" | "prism" | "eclipse";
+export const HOLE_THEMES: { id: HoleTheme; label: string; index: number; diskGain: number; swatch: string }[] = [
+  { id: "cobalt", label: "Cobalt", index: 2, diskGain: 1.48, swatch: "linear-gradient(135deg, #1a0c6e, #1a78ff, #6de6ff)" },
+  { id: "glacier", label: "Glacier", index: 4, diskGain: 1.44, swatch: "linear-gradient(135deg, #06213f, #0d8fd9, #a5f3fc)" },
+  { id: "ember", label: "Ember", index: 0, diskGain: 1.42, swatch: "linear-gradient(135deg, #6e0800, #d92b04, #ff6308)" },
+  { id: "prism", label: "Prism", index: 1, diskGain: 1.38, swatch: "linear-gradient(135deg, #ff3a1f, #d938e6, #2bd8ff)" },
+  { id: "eclipse", label: "Gold", index: 3, diskGain: 1.6, swatch: "linear-gradient(135deg, #7a2c08, #ff9a2e, #ffe7b8)" },
+];
+
+type ThemePalette = {
+  about: string;
+  experience: string[];
+  flagship: string[];
+  pulsar: string;
+  pulsarAward: string;
+  toolkit: string[];
+  orbit: string;
+  graph: string;
 };
+
+/** colours of the scene's bodies per black hole theme */
+const THEMES: Record<HoleTheme, ThemePalette> = {
+  cobalt: {
+    about: "#e8d5b7",
+    experience: ["#f97316", "#2dd4bf", "#a78bfa", "#facc15"],
+    flagship: ["#f97316", "#2dd4bf", "#a78bfa", "#f43f5e", "#facc15", "#34d399"],
+    pulsar: "#67e8f9",
+    pulsarAward: "#fbbf24",
+    toolkit: ["#34d399", "#fb7185", "#fbbf24", "#c084fc"],
+    orbit: "#3b82f6",
+    graph: "#67e8f9",
+  },
+  glacier: {
+    about: "#e7d9c4",
+    experience: ["#fb923c", "#34d399", "#c084fc", "#facc15"],
+    flagship: ["#fb923c", "#34d399", "#c084fc", "#f472b6", "#facc15", "#38bdf8"],
+    pulsar: "#7dd3fc",
+    pulsarAward: "#fde047",
+    toolkit: ["#f472b6", "#4ade80", "#fbbf24", "#a78bfa"],
+    orbit: "#38bdf8",
+    graph: "#a5f3fc",
+  },
+  ember: {
+    about: "#c8d6e5",
+    experience: ["#38bdf8", "#a3e635", "#e879f9", "#fbbf24"],
+    flagship: ["#38bdf8", "#34d399", "#a78bfa", "#fbbf24", "#f472b6", "#e2e8f0"],
+    pulsar: "#60a5fa",
+    pulsarAward: "#fde047",
+    toolkit: ["#2dd4bf", "#818cf8", "#fbbf24", "#f472b6"],
+    orbit: "#e83c10",
+    graph: "#ff5a1f",
+  },
+  prism: {
+    about: "#fde68a",
+    experience: ["#fb7185", "#34d399", "#38bdf8", "#fbbf24"],
+    flagship: ["#ff4524", "#d946ef", "#38bdf8", "#34d399", "#fbbf24", "#818cf8"],
+    pulsar: "#a855f7",
+    pulsarAward: "#fde047",
+    toolkit: ["#4ade80", "#fb923c", "#38bdf8", "#f472b6"],
+    orbit: "#c084fc",
+    graph: "#38bdf8",
+  },
+  eclipse: {
+    about: "#bcd2f0",
+    experience: ["#2dd4bf", "#f472b6", "#818cf8", "#fb923c"],
+    flagship: ["#38bdf8", "#34d399", "#fb7185", "#a78bfa", "#fbbf24", "#e2e8f0"],
+    pulsar: "#cfe0ff",
+    pulsarAward: "#ffc35a",
+    toolkit: ["#22d3ee", "#fb7185", "#4ade80", "#c084fc"],
+    orbit: "#ffe2b0",
+    graph: "#ffd79a",
+  },
+};
+const PALETTE = THEMES.cobalt;
 
 type Orbit = {
   R: number; incl: number; node: number; y?: number;
@@ -189,10 +252,11 @@ export class World {
         uMaxSteps: { value: opts.mobile ? 120 : 190 },
         uStepScale: { value: opts.mobile ? 1.25 : 1 },
         uPixAngle: { value: 0.002 },
-        uDiskGain: { value: 1.6 },
+        uDiskGain: { value: HOLE_THEMES[0].diskGain },
         uStarGain: { value: 1 },
         uStarDim: { value: 1 },
         uRingGain: { value: 1 },
+        uPalette: { value: 0 },
         uGalN: { value: new THREE.Vector3(0.35, 0.82, 0.45).normalize() },
         uBody: { value: zeros(MAX_BODIES) },
         uBodyCol: { value: zeros(MAX_BODIES) },
@@ -497,6 +561,28 @@ export class World {
   /** fractional index of the project card in focus (0..projects.length - 1) */
   setReel(fi: number) { this.reel = fi; this.dirty = true; }
   setAgent(i: number) { this.activeAgent = i; this.dirty = true; }
+  setPalette(theme: HoleTheme) {
+    const meta = HOLE_THEMES.find((t) => t.id === theme) ?? HOLE_THEMES[0];
+    const pal = THEMES[meta.id];
+    this.holeMat.uniforms.uPalette.value = meta.index;
+    this.holeMat.uniforms.uDiskGain.value = meta.diskGain;
+    for (const b of this.bodies) {
+      const idx = Number(b.id.split("-")[1]) || 0;
+      if (b.group === "about") b.color.set(pal.about);
+      else if (b.group === "experience") b.color.set(pal.experience[idx % pal.experience.length]);
+      else if (b.group === "toolkit") b.color.set(pal.toolkit[idx % pal.toolkit.length]);
+      else if (b.group === "flagship") b.color.set(pal.flagship[idx % pal.flagship.length]);
+      else if (b.group === "research") b.color.set(publications[idx]?.award ? pal.pulsarAward : pal.pulsar);
+    }
+    for (const g of this.groups.values()) {
+      for (const l of g.lines) {
+        const mat = l.material as THREE.ShaderMaterial;
+        const c = l === this.agentEdges ? pal.graph : pal.orbit;
+        (mat.uniforms.uColor.value as THREE.Color).set(c);
+      }
+    }
+    this.dirty = true;
+  }
   setPointer(x: number, y: number) { this.pointer.set(x, y); this.dirty = true; }
   setIntro(v: number) { this.intro = v; this.dirty = true; }
   /** jump straight to the current target (used by automated screenshots) */

@@ -22,7 +22,7 @@ export const site = {
   resumeName: "Hrushikesh_Malshikare_Resume.pdf",
   /** social card image in public/ (1200x630) and its alt text */
   ogImage: "/og.png",
-  ogAlt: "A ray traced black hole with a golden accretion disk beside the name Hrushikesh Malshikare",
+  ogAlt: "A ray traced black hole with a fiery red and orange accretion disk beside the name Hrushikesh Malshikare",
   /** Twitter / X handle for the social card, or "" for none */
   twitter: "",
   /** small print at the bottom of the contact view; set to "" to remove it */

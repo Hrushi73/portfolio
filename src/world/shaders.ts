@@ -28,6 +28,7 @@ export const holeFrag = /* glsl */ `
   uniform float uStepScale;
   uniform float uPixAngle;
   uniform float uDiskGain, uStarGain, uRingGain, uStarDim;
+  uniform int uPalette;
   uniform vec3 uGalN;
 
   uniform vec4 uBody[${MAX_BODIES}];      // xyz centre, w radius
@@ -69,13 +70,66 @@ export const holeFrag = /* glsl */ `
   #define RSTART 19.0       // march only inside this sphere; outside it the bend is analytic
   #define SEAM 3.0          // width (in b) of the blend from marched to analytic bending
 
-  // white-hot gold palette, indexed by observed temperature
-  vec3 heat(float t) {
-    vec3 c = mix(vec3(0.20, 0.025, 0.005), vec3(0.95, 0.24, 0.03), smoothstep(0.05, 0.45, t));
-    c = mix(c, vec3(1.0, 0.62, 0.20), smoothstep(0.40, 0.85, t));
-    c = mix(c, vec3(1.0, 0.90, 0.70), smoothstep(0.80, 1.35, t));
-    c = mix(c, vec3(0.86, 0.92, 1.0), smoothstep(1.45, 2.3, t));
+  // cosine rainbow helper for the multi-color Prism mode
+  vec3 prismRamp(float x) {
+    return 0.52 + 0.48 * cos(TAU * (x + vec3(0.0, 0.31, 0.64)));
+  }
+
+  // palette-indexed temperature ramp (0 Ember, 1 Prism, 2 Cobalt, 3 Eclipse, 4 Glacier)
+  vec3 heat(float t, float r, float phi, float n) {
+    if (uPalette == 1) {
+      float band = fract((r - RIN) * 0.14 + phi / TAU * 0.65 + n * 0.42 - uDiskTime * 0.035);
+      vec3 multi = prismRamp(band);
+      multi = mix(multi, vec3(1.0, 0.14, 0.04), 0.22 * (1.0 - smoothstep(0.2, 1.0, t)));
+      vec3 deep = multi * vec3(0.28, 0.08, 0.34);
+      vec3 c = mix(deep, multi, smoothstep(0.04, 0.55, t));
+      c = mix(c, mix(multi, vec3(1.0, 0.72, 0.92), 0.35), smoothstep(0.75, 1.65, t));
+      return c;
+    }
+    if (uPalette == 2) {
+      vec3 c = mix(vec3(0.01, 0.02, 0.14), vec3(0.14, 0.05, 0.58), smoothstep(0.04, 0.42, t));
+      c = mix(c, vec3(0.06, 0.44, 0.98), smoothstep(0.38, 0.92, t));
+      c = mix(c, vec3(0.42, 0.90, 1.0), smoothstep(0.88, 1.75, t));
+      return c;
+    }
+    if (uPalette == 3) {
+      vec3 c = mix(vec3(0.20, 0.025, 0.005), vec3(0.95, 0.24, 0.03), smoothstep(0.05, 0.45, t));
+      c = mix(c, vec3(1.0, 0.62, 0.20), smoothstep(0.40, 0.85, t));
+      c = mix(c, vec3(1.0, 0.90, 0.70), smoothstep(0.80, 1.35, t));
+      c = mix(c, vec3(0.86, 0.92, 1.0), smoothstep(1.45, 2.3, t));
+      return c;
+    }
+    if (uPalette == 4) {
+      // 4: Glacier — abyssal slate-teal to icy cerulean and frost-white core
+      vec3 c = mix(vec3(0.004, 0.022, 0.055), vec3(0.014, 0.14, 0.34), smoothstep(0.03, 0.34, t));
+      c = mix(c, vec3(0.06, 0.56, 0.88), smoothstep(0.30, 0.78, t));
+      c = mix(c, vec3(0.45, 0.88, 1.0), smoothstep(0.74, 1.32, t));
+      c = mix(c, vec3(0.84, 0.96, 1.0), smoothstep(1.26, 2.15, t));
+      return c;
+    }
+    // 0: Ember — deep blood-red outer filaments to rich reddish-orange core
+    // Low G/B keeps the disk fiercely reddish-orange even after ACES tone mapping.
+    vec3 c = mix(vec3(0.09, 0.002, 0.001), vec3(0.46, 0.012, 0.002), smoothstep(0.03, 0.34, t));
+    c = mix(c, vec3(0.92, 0.075, 0.004), smoothstep(0.30, 0.74, t));
+    c = mix(c, vec3(1.0, 0.21, 0.012), smoothstep(0.68, 1.25, t));
+    c = mix(c, vec3(1.0, 0.36, 0.032), smoothstep(1.20, 2.25, t));
     return c;
+  }
+
+  vec3 rimTint() {
+    if (uPalette == 1) return vec3(0.95, 0.22, 0.62);
+    if (uPalette == 2) return vec3(0.24, 0.66, 1.0);
+    if (uPalette == 3) return vec3(1.0, 0.85, 0.6);
+    if (uPalette == 4) return vec3(0.48, 0.92, 1.0);
+    return vec3(1.0, 0.14, 0.015);
+  }
+
+  vec3 ambTint() {
+    if (uPalette == 1) return vec3(0.75, 0.24, 0.85);
+    if (uPalette == 2) return vec3(0.18, 0.48, 1.0);
+    if (uPalette == 3) return vec3(1.0, 0.62, 0.32);
+    if (uPalette == 4) return vec3(0.18, 0.62, 0.96);
+    return vec3(1.0, 0.16, 0.025);
   }
 
   // deflection still to come for a ray at distance r with direction cosine c
@@ -106,7 +160,11 @@ export const holeFrag = /* glsl */ `
     float dist2 = u * u + v * v;                       // in pixels^2
     float br = pow(h.y, 9.0) * 6.0 + 0.035;
     float s = exp(-dist2 * 2.2) * br * mag * uStarDim;
-    vec3 tint = mix(vec3(1.0, 0.8, 0.6), vec3(0.75, 0.84, 1.0), h.z);
+    vec3 tint = (uPalette == 2 || uPalette == 4)
+      ? mix(vec3(0.88, 0.96, 1.0), vec3(0.62, 0.84, 1.0), h.z)
+      : (uPalette == 1
+        ? mix(vec3(0.96, 0.96, 1.0), vec3(0.80, 0.88, 1.0), h.z)
+        : mix(vec3(1.0, 0.92, 0.88), vec3(1.0, 0.76, 0.64), h.z));
     return tint * s;
   }
   vec3 sky(vec3 d, vec3 dx, vec3 dy) {
@@ -115,14 +173,21 @@ export const holeFrag = /* glsl */ `
     vec3 c = starLayer(d, dx, dy, 60.0, 0.2, 0.0, mag);
     c += starLayer(d, dx, dy, 130.0, 0.14, 11.0, mag) * 0.6;
     c += starLayer(d, dx, dy, 240.0, 0.1, 23.0, mag) * 0.35;
-    // faint galactic band: dust and a warm haze, kept very dark. Outside the
-    // band its weight is below 1/255, so the noise is skipped there.
+    // faint galactic band tinted to match the active palette
     float g = dot(d, uGalN);
     float band = exp(-g * g * 14.0);
     if (band > 0.004) {
       float n = noise3(d * 3.2) * 0.6 + noise3(d * 7.5) * 0.3 + noise3(d * 16.0) * 0.1;
       float dust = smoothstep(0.35, 0.85, noise3(d * 5.0 + 3.0));
-      vec3 haze = mix(vec3(0.050, 0.038, 0.030), vec3(0.028, 0.032, 0.048), n) * band * (0.5 + 0.9 * n) * (1.0 - 0.75 * dust);
+      vec3 hA = uPalette == 4 ? vec3(0.003, 0.016, 0.032)
+              : uPalette == 2 ? vec3(0.004, 0.009, 0.036)
+              : uPalette == 1 ? vec3(0.016, 0.005, 0.028)
+              : vec3(0.030, 0.006, 0.003);
+      vec3 hB = uPalette == 4 ? vec3(0.005, 0.010, 0.024)
+              : uPalette == 2 ? vec3(0.010, 0.006, 0.026)
+              : uPalette == 1 ? vec3(0.004, 0.012, 0.026)
+              : vec3(0.016, 0.008, 0.006);
+      vec3 haze = mix(hA, hB, n) * band * (0.5 + 0.9 * n) * (1.0 - 0.75 * dust);
       c += haze;
       c += starLayer(d, dx, dy, 420.0, 0.5 * band, 37.0, mag) * 0.3 * band * (1.0 - dust);
     }
@@ -170,9 +235,10 @@ export const holeFrag = /* glsl */ `
     float g = D * sqrt(max(1.0 - 1.0 / r, 0.0));
     float tObs = temp * g;
     float I = pow(g, 3.0) * pow(temp, 2.2) * uDiskGain;
-    vec3 col = heat(tObs) * I * (0.55 + 1.2 * fil);
+    vec3 col = heat(tObs, r, phi, n) * I * (0.55 + 1.2 * fil);
     // hot inner rim
-    col += vec3(1.0, 0.85, 0.6) * exp(-(r - RIN) * 3.5) * inner * g * g * 0.8 * uDiskGain;
+    vec3 rim = uPalette == 1 ? prismRamp(phi / TAU + 0.12 - uDiskTime * 0.04) : rimTint();
+    col += rim * exp(-(r - RIN) * 3.8) * inner * g * g * 0.82 * uDiskGain;
     float a = clamp(dens * 0.95, 0.0, 0.97);
     return vec4(col * a, a);
   }
@@ -192,19 +258,21 @@ export const holeFrag = /* glsl */ `
     vec3 base = col.rgb * (0.55 + 0.75 * bands);
     // key light from the inner disk, plus the glow of the disk plane all around
     float near = exp(-abs(hp.y) * 0.25) * smoothstep(16.0, 6.0, length(hp.xz));
-    vec3 diskAmb = vec3(1.0, 0.62, 0.32) * (0.05 + 0.1 * (1.0 - abs(nrm.y))) * (0.4 + near);
-    vec3 lit = base * (diff * vec3(1.35, 1.02, 0.7) * 1.3 + wrap * 0.04 + diskAmb + 0.012);
+    vec3 at = ambTint();
+    vec3 rt = rimTint();
+    vec3 diskAmb = at * (0.04 + 0.08 * (1.0 - abs(nrm.y))) * (0.35 + near);
+    vec3 lit = base * (diff * mix(vec3(1.35), at * 1.35, 0.28) * 1.35 + wrap * 0.08 + diskAmb + 0.02);
     float fres = pow(1.0 - max(dot(nrm, -rd), 0.0), 3.0);
     lit += col.rgb * fres * (0.1 + 0.9 * diff) * 0.8;                    // thin atmosphere rim
     // back-lit by the disk: forward scattering lights the limb
     float back = max(dot(L, rd), 0.0);
-    lit += vec3(1.0, 0.72, 0.42) * pow(fres, 1.6) * back * back * 1.6;
+    lit += rt * pow(fres, 1.6) * back * back * 1.6;
     // faint warm bounce from the disk plane below/above
-    lit += base * vec3(0.9, 0.5, 0.2) * max(-nrm.y * sign(hp.y), 0.0) * 0.05;
+    lit += base * at * max(-nrm.y * sign(hp.y), 0.0) * 0.06;
     vec3 em = col.rgb * (1.4 + 1.2 * pow(max(dot(nrm, -rd), 0.0), 2.0)); // emissive star with limb darkening
     vec3 o = mix(lit, em * 1.15, col.a);
     o *= 1.0 + info.y * 1.2;
-    o += vec3(1.0, 0.85, 0.6) * pow(fres, 2.0) * info.y * 0.6 * (1.0 - col.a);   // highlighted: lit limb
+    o += rt * pow(fres, 2.0) * info.y * 0.6 * (1.0 - col.a);   // highlighted: lit limb
     return o;
   }
 
@@ -423,8 +491,10 @@ export const holeFrag = /* glsl */ `
       vec3 nh = normalize(ro - s0 * rd);
       vec3 tang = normalize(vec3(-nh.z, 0.0, nh.x) + vec3(1e-4));
       float dop = 1.0 + 0.55 * dot(tang, -rd);
-      float ring = exp(-x * 26.0) * 1.2 + exp(-x * 5.5) * 0.12;
-      col += (1.0 - A * 0.85) * vec3(1.0, 0.80, 0.52) * ring * dop * uRingGain;
+      float ring = exp(-x * 30.0) * 1.25 + exp(-x * 6.2) * 0.10;
+      float ringAng = atan(nh.y, nh.x) / TAU;
+      vec3 rCol = uPalette == 1 ? prismRamp(ringAng + uTime * 0.03) : rimTint();
+      col += (1.0 - A * 0.85) * rCol * ring * dop * uRingGain;
     }
 
     col += halos(ro, rd, tStop) * (1.0 - A * 0.6);
@@ -556,7 +626,7 @@ export const compositeFrag = /* glsl */ `
       col.b = mix(col.b, texture2D(tHole, uv - off).b, 0.7);
     }
 
-    col += (texture2D(tBloom1, uv).rgb * 0.55 + texture2D(tBloom2, uv).rgb * 0.75) * uBloom;
+    col += (texture2D(tBloom1, uv).rgb * 0.42 + texture2D(tBloom2, uv).rgb * 0.56) * uBloom;
     col *= uExposure;
     col = aces(col);
     col = pow(col, vec3(1.0 / 2.2));

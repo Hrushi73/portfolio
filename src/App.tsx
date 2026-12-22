@@ -3,7 +3,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
 import Lenis from "lenis";
-import { World, categoryColor } from "./world/World";
+import { HOLE_THEMES, World, categoryColor, type HoleTheme } from "./world/World";
 import { HAS_FLAGSHIP, HAS_PROJECTS, REEL_END, ROUTE_AT, SECTIONS, type SectionId } from "./world/route";
 import { Drone } from "./world/audio";
 import Loader from "./components/Loader";
@@ -71,6 +71,16 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sound, setSound] = useState(false);
   const [card, setCard] = useState(0);
+  const [holeTheme, setHoleTheme] = useState<HoleTheme>(() => {
+    try {
+      const saved = localStorage.getItem("bh-theme-v3") as HoleTheme | null;
+      return saved && HOLE_THEMES.some((t) => t.id === saved) ? saved : "cobalt";
+    } catch {
+      return "cobalt";
+    }
+  });
+  const themeRef = useRef<HoleTheme>(holeTheme);
+  themeRef.current = holeTheme;
 
   useLayoutEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -108,6 +118,7 @@ export default function App() {
       if (dead) return;
       try {
         world = new World(canvas.current!, { mobile, reduce, fixRes });
+        world.setPalette(themeRef.current);
         worldRef.current = world;
         if (params.has("debug")) (window as unknown as { __world: World }).__world = world;
       } catch {
@@ -291,6 +302,11 @@ export default function App() {
   }, []);
 
   useEffect(() => { worldRef.current?.setAgent(agent); }, [agent]);
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = holeTheme;
+    worldRef.current?.setPalette(holeTheme);
+    try { localStorage.setItem("bh-theme-v3", holeTheme); } catch { /* ignore */ }
+  }, [holeTheme]);
   useEffect(() => () => drone.current?.dispose(), []);
 
   const go = useCallback((id: string) => {
@@ -315,6 +331,12 @@ export default function App() {
   const toggleSound = useCallback(() => {
     if (!drone.current) drone.current = new Drone();
     setSound(drone.current.toggle());
+  }, []);
+  const cycleTheme = useCallback(() => {
+    setHoleTheme((cur) => {
+      const idx = HOLE_THEMES.findIndex((t) => t.id === cur);
+      return HOLE_THEMES[(idx + 1) % HOLE_THEMES.length].id;
+    });
   }, []);
   const downloadResume = useCallback(async () => {
     try {
@@ -369,8 +391,11 @@ export default function App() {
     { id: "go-top", label: "Back to the start", run: () => go("top") },
     ...(HAS_FLAGSHIP ? featured.links.filter((l) => l.href !== "#").map((l, i) => ({ id: `flagship-${i}`, label: `${featured.title}: ${l.label}`, run: () => window.open(l.href, "_blank", "noopener") })) : []),
     ...site.socials.filter((l) => l.href !== "#").map((l) => ({ id: `social-${l.label}`, label: `Open ${l.label}`, run: () => window.open(l.href, "_blank", "noopener") })),
+    ...HOLE_THEMES.map((t) => ({ id: `theme-${t.id}`, label: `Black hole color: ${t.label}`, hint: t.id === "prism" ? "MULTI" : t.id === "glacier" ? "COLD" : undefined, run: () => setHoleTheme(t.id) })),
     { id: "sound", label: "Toggle the drone (sound)", run: toggleSound },
   ], [go, openAgent, downloadResume, toggleSound]);
+
+  const activeTheme = HOLE_THEMES.find((t) => t.id === holeTheme) ?? HOLE_THEMES[0];
 
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -438,6 +463,10 @@ export default function App() {
             <i aria-hidden="true" /> <span>Ask my agent</span>
           </button>
           <a className="dock__btn dock__btn--resume" href={site.resume} download={site.resumeName} target="_blank" rel="noopener noreferrer" onClick={(e) => { e.preventDefault(); downloadResume(); }} data-cursor="PDF">Resume</a>
+          <button className="dock__btn dock__btn--theme" onClick={cycleTheme} aria-label={`Switch black hole color (current: ${activeTheme.label})`} title={`Color: ${activeTheme.label}`} data-cursor="Color">
+            <i className="dock__swatch" style={{ background: activeTheme.swatch }} aria-hidden="true" />
+            <span>{activeTheme.label}</span>
+          </button>
           <button className="dock__btn dock__btn--icon" onClick={toggleSound} aria-pressed={sound} aria-label={sound ? "Turn the drone off" : "Turn the drone on"} data-cursor={sound ? "Mute" : "Sound"}>
             <svg className={`wave${sound ? " wave--on" : ""}`} viewBox="0 0 24 24" aria-hidden="true">
               {[4, 8, 12, 16, 20].map((x, i) => <line key={x} x1={x} x2={x} y1={12 - [2, 5, 8, 5, 2][i]} y2={12 + [2, 5, 8, 5, 2][i]} style={{ animationDelay: `${i * 0.12}s` }} />)}
