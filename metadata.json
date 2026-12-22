@@ -1,0 +1,6 @@
+{
+  "name": "Event Horizon Portfolio",
+  "description": "An immersive portfolio site featuring a real-time WebGL ray-traced black hole where visitors scroll into closer orbits through each section.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
