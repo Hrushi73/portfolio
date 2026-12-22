@@ -18,8 +18,8 @@ export const site = {
   lang: "en",
   locale: "en_IN",
   /** the uploaded resume PDF and the file name visitors download it as */
-  resume: "assets/aistudio/Hrushikesh_Malshikare_Resume_V10_1a2fc0fb.pdf",
-  resumeName: "Hrushikesh_Malshikare_Resume.pdf",
+  resume: `${import.meta.env.BASE_URL}Hrushikesh_Malshikare_Resume_V10.pdf`,
+  resumeName: "Hrushikesh_Malshikare_Resume_V10.pdf",
   /** social card image in public/ (1200x630) and its alt text */
   ogImage: "/og.png",
   ogAlt: "A ray traced black hole with a fiery red and orange accretion disk beside the name Hrushikesh Malshikare",
